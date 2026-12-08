@@ -1,0 +1,9 @@
+{
+    "method": "upsert",
+    "table": "product_traffic",
+    "create": "product_traffic_create.sql",
+    "params": {
+        "country": "",
+        "periods": [7, 30, 90]
+    }
+}

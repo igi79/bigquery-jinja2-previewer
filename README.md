@@ -1,17 +1,20 @@
-# BigQuery Previewer
+# BigQuery Jinja2 Previewer
 
-[![GitHub Repository](https://img.shields.io/badge/GitHub-Repository-blue?logo=github)](https://github.com/ashababnoor/bigquery-previewer)
+[![GitHub Repository](https://img.shields.io/badge/GitHub-Repository-blue?logo=github)](https://github.com/igi79/bigquery-jinja2-previewer)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-BigQuery Previewer is a Visual Studio Code extension that helps developers analyze BigQuery SQL files before execution. It performs a **dry run** of the query using the BigQuery API to detect potential issues such as high data scan volume and query errors — without actually executing the query. This tool enables safer and more cost-aware SQL development directly from within VS Code.
+BigQuery Jinja2 Previewer is a Visual Studio Code extension that helps developers analyze BigQuery SQL files before execution. It performs a **dry run** of the query using the BigQuery API to detect potential issues such as high data scan volume and query errors — without actually executing the query. This tool enables safer and more cost-aware SQL development directly from within VS Code.
 
-Find the extension on the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=shabab.bigquery-previewer).
+SQL files that are **Jinja2 templates** are compiled before the dry run, using the `params` from the orchestration JSON files in the same folder.
+
+This extension is a fork of [BigQuery Previewer](https://github.com/ashababnoor/bigquery-previewer) by Ahmed Shabab Noor.
 
 ## Features
 
 - **Dry Run Execution**: Analyze BigQuery SQL files without executing them.
 - **Scan Estimation**: Fetch and display the total estimated bytes scanned by the query.
 - **Error Detection**: Identify syntax or semantic errors in queries.
+- **Jinja2 Templates**: SQL files with `{{ }}`, `{% %}` or `{# #}` are compiled before the dry run, with variables taken from orchestration files (see [Jinja2 Templates](#jinja2-templates)).
 - **Selection Analysis**: Select specific parts of SQL files for targeted analysis.
 - **Interactive UI Controls**:
   - Start/pause analysis via status bar button or command palette
@@ -41,18 +44,6 @@ Find the extension on the [VS Code Marketplace](https://marketplace.visualstudio
 
 ## Installation
 
-### From VS Code Marketplace
-The easiest way to install BigQuery Previewer:
-1. Open VS Code
-2. Go to the Extensions view (`Ctrl+Shift+X` or `Cmd+Shift+X` on macOS)
-3. Search for `shabab.bigquery-previewer`
-4. Click Install
-
-You can also install directly from the command line:
-```
-code --install-extension shabab.bigquery-previewer
-```
-
 ### From VSIX File
 1. Download the `.vsix` file from the repository releases.
 2. In VS Code, go to the Extensions view (`Ctrl+Shift+X` or `Cmd+Shift+X` on macOS). Click on the "..." menu at the top-right of the Extensions panel and select "Install from VSIX...".
@@ -69,15 +60,15 @@ code --install-extension shabab.bigquery-previewer
 
 ### Basic Usage
 1. Open a `.sql` file in VS Code.
-2. Click the "BigQuery Previewer" button in the status bar or run the command "BigQuery Previewer: Start" from the Command Palette to activate the extension.
+2. Click the "BigQuery Jinja2 Previewer" button in the status bar or run the command "BigQuery Jinja2 Previewer: Start" from the Command Palette to activate the extension.
 3. The extension will then analyze your SQL files according to your configuration settings.
 4. View the results in the status bar (scan size, warnings, or errors).
 5. Click on the result in the status bar to access options to pause the extension or hide the result.
 
 ### Starting and Pausing the Extension
 - The extension starts in a paused state to avoid unnecessary API calls.
-- To start analysis: Click the "BigQuery Previewer" button in the status bar or run the "BigQuery Previewer: Start" command.
-- To pause analysis: Click the "BigQuery Previewer" button or run the "BigQuery Previewer: Pause" command.
+- To start analysis: Click the "BigQuery Jinja2 Previewer" button in the status bar or run the "BigQuery Jinja2 Previewer: Start" command.
+- To pause analysis: Click the "BigQuery Jinja2 Previewer" button or run the "BigQuery Jinja2 Previewer: Pause" command.
 - When paused, no automatic analysis will run, saving API calls and resources.
 
 ### Interactive Status Bar
@@ -89,7 +80,7 @@ code --install-extension shabab.bigquery-previewer
   - Option to hide the current result (only shown when results are visible)
 
 ### Manual Analysis
-- Run the command `BigQuery Previewer: Analyze Query` from the Command Palette (`Cmd+Shift+P` or `Ctrl+Shift+P`).
+- Run the command `BigQuery Jinja2 Previewer: Analyze Query` from the Command Palette (`Cmd+Shift+P` or `Ctrl+Shift+P`).
 - If the extension is paused, you'll be prompted to activate it first.
 - **Selection Analysis**: When you select a portion of your SQL file, only the selected text will be analyzed instead of the entire file. The status bar will show a "Selection:" prefix to indicate partial analysis.
 - Customize a keyboard shortcut for frequent use.
@@ -103,23 +94,95 @@ When the extension is active, it analyzes SQL files:
 
 These automatic behaviors can be enabled or disabled in settings.
 
+## Jinja2 Templates
+
+When a SQL file contains Jinja2 placeholders, the extension compiles it before sending it to BigQuery. The status bar shows a `$(symbol-variable)` icon for compiled templates, and its tooltip lists the params used.
+
+### Where the variables come from
+
+The extension reads every `*.json` file in the **same folder** as the SQL file and looks for orchestration steps that refer to it (any property of the step, such as `create` or `upsert`, whose value is the SQL file name):
+
+```json
+{
+    "method": "upsert",
+    "table": "product_traffic_ga4",
+    "create": "product_traffic_ga4_create.sql",
+    "params": {
+        "country": "",
+        "date_limit": "date_sub(date_trunc(current_date, year), interval 1 year)"
+    }
+}
+```
+
+Sub-orchestrations are resolved the same way the orchestration runner does it: a step with `"method": "orchestration"` loads `filename` (or `<c>_<filename>` if it exists) and deep-merges its `override` into it, so `override.params` replace the sub-orchestration's own `params`:
+
+```json
+{
+    "method": "parallel_group",
+    "steps": [
+        {
+            "method": "orchestration",
+            "filename": "product_traffic_ga4.json",
+            "override": {
+                "table": "product_traffic_152380132",
+                "params": { "country": "'CZ'" }
+            }
+        },
+        {
+            "method": "orchestration",
+            "filename": "product_traffic_ga4.json",
+            "override": {
+                "table": "product_traffic_309179189",
+                "params": { "country": "'SK'" }
+            }
+        }
+    ]
+}
+```
+
+Files that are used as sub-orchestrations by another file in the folder are not read on their own, so in the example above `{{ country }}` compiles to `'CZ'` (first step), not to the empty default. Each step that uses the SQL file is a **template context**; when there are several, the first one is used and the status bar shows its table name.
+
+The template variables are, in order of precedence (later wins):
+
+1. `project` (name of the SQL file's grandparent folder), `dataset` (name of its folder), `year` (current year), `c` (`cz`), `parent` (the previous step's table in a `serial_group`, otherwise `root`) and `unions` (`{}`). Override them with `bigqueryJinja2Previewer.templateDefaults`.
+2. `bigqueryJinja2Previewer.templateParams`, like the runner's `--params`.
+3. The step's `params` (after overrides). A param whose value is `null` keeps the value from `templateParams`.
+
+If no orchestration step refers to the SQL file, the template is compiled with variables 1 and 2 only.
+
+### Commands
+
+- **BigQuery Jinja2 Previewer: Select Template Context**: choose which orchestration step's params to compile with (for example `'CZ'` or `'SK'`). The choice is kept until the file is closed.
+- **BigQuery Jinja2 Previewer: Show Compiled SQL**: open the compiled SQL (of the selection, if any) next to the template.
+
+Both are also available from the menu that opens when you click the result in the status bar.
+
+### Notes
+
+- Templates are compiled with [Nunjucks](https://mozilla.github.io/nunjucks/), which is largely compatible with Jinja2. The Jinja2 constructs `{% for x in items if condition %}`, `dict.items()` in loops, the `max`, `min` and `d` filters and `None`/`True`/`False` are supported as well. Python methods called on values (for example `.upper()`) are not.
+- BigQuery error line numbers refer to the compiled SQL; use **Show Compiled SQL** to find the line.
+- SQL modifiers applied by the runner (for example the `ga4_create` strategy that defines `ga4table`) are not applied, so the compiled SQL is the template body only.
+
 ## Extension Settings
 
 This extension contributes the following settings:
 
 | Setting | Description | Default |
 |---------|-------------|---------|
-| `bigqueryPreviewer.authMode` | Authentication mode for BigQuery (`"adc"` or `"service_account"`) | `"adc"` |
-| `bigqueryPreviewer.serviceAccountKeyPath` | Path to service account key file | `""` |
-| `bigqueryPreviewer.showScanWarnings` | Enable or disable scan warnings | `true` |
-| `bigqueryPreviewer.scanWarningThresholdMB` | Threshold for scan size warnings (MB) | `100` |
-| `bigqueryPreviewer.enableStatusBar` | Show analysis results in the status bar | `true` |
-| `bigqueryPreviewer.enableNotifications` | Show notifications for analysis results | `false` |
-| `bigqueryPreviewer.autoRunOnOpen` | Automatically analyze query when opening a SQL file | `true` |
-| `bigqueryPreviewer.autoRunOnSave` | Automatically analyze query when saving file | `true` |
-| `bigqueryPreviewer.autoRunOnChange` | Automatically analyze query when file content changes | `true` |
-| `bigqueryPreviewer.changeDebounceDelayMs` | Delay in milliseconds before analyzing after changes | `3000` |
-| `bigqueryPreviewer.trackDryRuns` | Track the number and timing of dry run operations | `false` |
+| `bigqueryJinja2Previewer.authMode` | Authentication mode for BigQuery (`"adc"` or `"service_account"`) | `"adc"` |
+| `bigqueryJinja2Previewer.serviceAccountKeyPath` | Path to service account key file | `""` |
+| `bigqueryJinja2Previewer.showScanWarnings` | Enable or disable scan warnings | `true` |
+| `bigqueryJinja2Previewer.scanWarningThresholdMB` | Threshold for scan size warnings (MB) | `100` |
+| `bigqueryJinja2Previewer.enableStatusBar` | Show analysis results in the status bar | `true` |
+| `bigqueryJinja2Previewer.enableNotifications` | Show notifications for analysis results | `false` |
+| `bigqueryJinja2Previewer.autoRunOnOpen` | Automatically analyze query when opening a SQL file | `true` |
+| `bigqueryJinja2Previewer.autoRunOnSave` | Automatically analyze query when saving file | `true` |
+| `bigqueryJinja2Previewer.autoRunOnChange` | Automatically analyze query when file content changes | `true` |
+| `bigqueryJinja2Previewer.changeDebounceDelayMs` | Delay in milliseconds before analyzing after changes | `3000` |
+| `bigqueryJinja2Previewer.trackDryRuns` | Track the number and timing of dry run operations | `false` |
+| `bigqueryJinja2Previewer.enableJinja` | Compile Jinja2 templates before the dry run | `true` |
+| `bigqueryJinja2Previewer.templateDefaults` | Override the base variables `project`, `dataset`, `year` and `c` | `{}` |
+| `bigqueryJinja2Previewer.templateParams` | Extra variables for every template; orchestration `params` take precedence | `{}` |
 
 ## Authentication
 
@@ -149,6 +212,12 @@ This will allow the extension to use your default credentials for BigQuery API c
 ## Release Notes
 
 Check out the [CHANGELOG](CHANGELOG.md) for detailed release notes.
+
+### 2.0.0
+
+- Renamed to BigQuery Jinja2 Previewer (command IDs `bigquery-jinja2-previewer.*`, settings `bigqueryJinja2Previewer.*`)
+- Jinja2 SQL templates are compiled before the dry run, with params from orchestration files
+- New commands: Select Template Context, Show Compiled SQL
 
 ### 1.0.0 - April 2025
 

@@ -1,8 +1,8 @@
 {
-  "name": "bigquery-previewer",
-  "displayName": "BigQuery Previewer",
-  "description": "A VS Code extension to analyze BigQuery SQL files via dry runs.",
-  "version": "1.1.0",
+  "name": "bigquery-jinja2-previewer",
+  "displayName": "BigQuery Jinja2 Previewer",
+  "description": "Analyze BigQuery SQL files and Jinja2 SQL templates via dry runs, using params from orchestration files.",
+  "version": "2.0.0",
   "publisher": "shabab",
   "author": {
     "name": "Ahmed Shabab Noor",
@@ -31,40 +31,52 @@
     "BigQuery Analysis",
     "BigQuery Query Analysis",
     "BigQuery Data Scan",
-    "Data Scan"
+    "Data Scan",
+    "Jinja2",
+    "Jinja",
+    "SQL Template",
+    "Orchestration"
   ],
   "activationEvents": [],
   "main": "./dist/extension.js",
   "repository": {
     "type": "git",
-    "url": "https://github.com/ashababnoor/bigquery-previewer.git"
+    "url": "https://github.com/igi79/bigquery-jinja2-previewer.git"
   },
   "contributes": {
     "commands": [
       {
-        "command": "bigquery-previewer.startExtension",
-        "title": "BigQuery Previewer: Start"
+        "command": "bigquery-jinja2-previewer.startExtension",
+        "title": "BigQuery Jinja2 Previewer: Start"
       },
       {
-        "command": "bigquery-previewer.pauseExtension",
-        "title": "BigQuery Previewer: Pause"
+        "command": "bigquery-jinja2-previewer.pauseExtension",
+        "title": "BigQuery Jinja2 Previewer: Pause"
       },
       {
-        "command": "bigquery-previewer.analyzeQuery",
-        "title": "BigQuery Previewer: Analyze Query"
+        "command": "bigquery-jinja2-previewer.analyzeQuery",
+        "title": "BigQuery Jinja2 Previewer: Analyze Query"
       },
       {
-        "command": "bigquery-previewer.showOptions",
-        "title": "BigQuery Previewer: Show Options"
+        "command": "bigquery-jinja2-previewer.showOptions",
+        "title": "BigQuery Jinja2 Previewer: Show Options"
       },
       {
-        "command": "bigquery-previewer.settings",
-        "title": "BigQuery Previewer: Open Settings"
+        "command": "bigquery-jinja2-previewer.settings",
+        "title": "BigQuery Jinja2 Previewer: Open Settings"
+      },
+      {
+        "command": "bigquery-jinja2-previewer.selectTemplateContext",
+        "title": "BigQuery Jinja2 Previewer: Select Template Context"
+      },
+      {
+        "command": "bigquery-jinja2-previewer.showCompiledSql",
+        "title": "BigQuery Jinja2 Previewer: Show Compiled SQL"
       }
     ],
     "colors": [
       {
-        "id": "bigqueryPreviewer.successForeground",
+        "id": "bigqueryJinja2Previewer.successForeground",
         "description": "Text color for successful query analysis status",
         "defaults": {
           "dark": "#32CD32",
@@ -76,9 +88,9 @@
     ],
     "configuration": {
       "type": "object",
-      "title": "BigQuery Previewer Configuration",
+      "title": "BigQuery Jinja2 Previewer Configuration",
       "properties": {
-        "bigqueryPreviewer.authMode": {
+        "bigqueryJinja2Previewer.authMode": {
           "type": "string",
           "enum": [
             "adc",
@@ -88,55 +100,55 @@
           "description": "Authentication mode for BigQuery. Use `adc` for Application Default Credentials (requires gcloud auth) or `service_account` to use a service account key file.",
           "order": 1
         },
-        "bigqueryPreviewer.serviceAccountKeyPath": {
+        "bigqueryJinja2Previewer.serviceAccountKeyPath": {
           "type": "string",
           "default": "",
           "description": "Path to the service account key file (JSON). Only used when authMode is set to `service_account`.",
           "order": 2
         },
-        "bigqueryPreviewer.showScanWarnings": {
+        "bigqueryJinja2Previewer.showScanWarnings": {
           "type": "boolean",
           "default": true,
           "description": "Show warnings when the scan size exceeds the threshold specified by `scanWarningThresholdMB`. When enabled, scan sizes above the threshold will be highlighted in the status bar (if enabled) or shown as warning popups.",
           "order": 3
         },
-        "bigqueryPreviewer.scanWarningThresholdMB": {
+        "bigqueryJinja2Previewer.scanWarningThresholdMB": {
           "type": "number",
           "default": 100,
           "description": "Threshold in megabytes that triggers a warning when a query's scan size exceeds this value. Only applied when `showScanWarnings` is enabled.",
           "order": 4
         },
-        "bigqueryPreviewer.enableStatusBar": {
+        "bigqueryJinja2Previewer.enableStatusBar": {
           "type": "boolean",
           "default": true,
           "description": "Display the analysis results in the status bar. When both `enableStatusBar` and `enableNotifications` are enabled, the status bar will be given priority. When both are disabled, no analysis results will be shown.",
           "order": 5
         },
-        "bigqueryPreviewer.enableNotifications": {
+        "bigqueryJinja2Previewer.enableNotifications": {
           "type": "boolean",
           "default": false,
           "description": "Show popup notifications for analysis results. When both `enableStatusBar` and `enableNotifications` are enabled, the status bar will be given priority. When both are disabled, no analysis results will be shown.",
           "order": 6
         },
-        "bigqueryPreviewer.autoRunOnOpen": {
+        "bigqueryJinja2Previewer.autoRunOnOpen": {
           "type": "boolean",
           "default": true,
           "description": "Automatically analyze queries when a SQL file is first opened in the editor.",
           "order": 7
         },
-        "bigqueryPreviewer.autoRunOnSave": {
+        "bigqueryJinja2Previewer.autoRunOnSave": {
           "type": "boolean",
           "default": true,
           "description": "Automatically analyze queries when a SQL file is saved. When disabled, you must use the command palette or keyboard shortcut to analyze queries.",
           "order": 8
         },
-        "bigqueryPreviewer.autoRunOnChange": {
+        "bigqueryJinja2Previewer.autoRunOnChange": {
           "type": "boolean",
           "default": true,
           "description": "Automatically analyze queries when an SQL file content changes, after the debounce delay specified by `changeDebounceDelayMs`. This avoids excessive API calls while typing.",
           "order": 9
         },
-        "bigqueryPreviewer.changeDebounceDelayMs": {
+        "bigqueryJinja2Previewer.changeDebounceDelayMs": {
           "type": "number",
           "default": 3000,
           "minimum": 1000,
@@ -144,11 +156,48 @@
           "description": "Delay in milliseconds to wait after typing stops before analyzing the query (when `autoRunOnChange` is enabled). Higher values reduce API calls but delay feedback.",
           "order": 10
         },
-        "bigqueryPreviewer.trackDryRuns": {
+        "bigqueryJinja2Previewer.trackDryRuns": {
           "type": "boolean",
           "default": false,
           "description": "Track and log information about dry run calls including count, timestamps, and time differences between calls.",
           "order": 11
+        },
+        "bigqueryJinja2Previewer.enableJinja": {
+          "type": "boolean",
+          "default": true,
+          "description": "Compile SQL files containing Jinja2 placeholders (`{{ }}`, `{% %}`, `{# #}`) before the dry run. Variables come from the `params` of the orchestration JSON files in the same folder that refer to the SQL file.",
+          "order": 12
+        },
+        "bigqueryJinja2Previewer.templateDefaults": {
+          "type": "object",
+          "default": {},
+          "properties": {
+            "project": {
+              "type": "string",
+              "description": "Value of `{{ project }}`. Defaults to the name of the SQL file's grandparent folder."
+            },
+            "dataset": {
+              "type": "string",
+              "description": "Value of `{{ dataset }}`. Defaults to the name of the SQL file's folder."
+            },
+            "year": {
+              "type": "string",
+              "description": "Value of `{{ year }}`. Defaults to the current year."
+            },
+            "c": {
+              "type": "string",
+              "description": "Value of `{{ c }}` (country). Defaults to `cz`. Also selects country-specific orchestrations (`<c>_<file>.json`)."
+            }
+          },
+          "additionalProperties": false,
+          "description": "Base variables available in every Jinja2 template, overridden by the orchestration step's `params`.",
+          "order": 13
+        },
+        "bigqueryJinja2Previewer.templateParams": {
+          "type": "object",
+          "default": {},
+          "description": "Extra variables available in every Jinja2 template (like the runner's `--params`). The orchestration step's `params` take precedence.",
+          "order": 14
         }
       }
     }
@@ -170,6 +219,7 @@
   "devDependencies": {
     "@types/mocha": "^10.0.10",
     "@types/node": "20.x",
+    "@types/nunjucks": "^3.2.6",
     "@types/sinon": "^17.0.4",
     "@types/vscode": "^1.74.0",
     "@typescript-eslint/eslint-plugin": "^8.28.0",
@@ -181,6 +231,7 @@
     "typescript": "^5.8.2"
   },
   "dependencies": {
-    "@google-cloud/bigquery": "^6.0.0"
+    "@google-cloud/bigquery": "^6.0.0",
+    "nunjucks": "^3.2.4"
   }
 }

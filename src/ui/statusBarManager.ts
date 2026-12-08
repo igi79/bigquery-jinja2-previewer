@@ -12,9 +12,9 @@ export function initializeStatusBar(): void {
     if (!statusBarItem) {
         statusBarItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);
         // Set initial state (paused)
-        statusBarItem.text = "$(debug-start) BigQuery Previewer";
-        statusBarItem.tooltip = "Click to activate BigQuery Previewer";
-        statusBarItem.command = 'bigquery-previewer.startExtension';
+        statusBarItem.text = "$(debug-start) BigQuery Jinja2 Previewer";
+        statusBarItem.tooltip = "Click to activate BigQuery Jinja2 Previewer";
+        statusBarItem.command = 'bigquery-jinja2-previewer.startExtension';
         // Show immediately on initialization
         statusBarItem.show();
     }
@@ -22,7 +22,7 @@ export function initializeStatusBar(): void {
     // Create result status bar item
     if (!resultStatusBarItem) {
         resultStatusBarItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 99);
-        resultStatusBarItem.command = 'bigquery-previewer.showOptions';
+        resultStatusBarItem.command = 'bigquery-jinja2-previewer.showOptions';
     }
 }
 
@@ -37,13 +37,13 @@ export function updateControlStatusBar(isActive: boolean): void {
     
     if (statusBarItem) {
         if (isActive) {
-            statusBarItem.text = "$(debug-pause) BigQuery Previewer";
-            statusBarItem.tooltip = "Click to pause BigQuery Previewer";
-            statusBarItem.command = 'bigquery-previewer.pauseExtension';
+            statusBarItem.text = "$(debug-pause) BigQuery Jinja2 Previewer";
+            statusBarItem.tooltip = "Click to pause BigQuery Jinja2 Previewer";
+            statusBarItem.command = 'bigquery-jinja2-previewer.pauseExtension';
         } else {
-            statusBarItem.text = "$(debug-start) BigQuery Previewer";
-            statusBarItem.tooltip = "Click to activate BigQuery Previewer";
-            statusBarItem.command = 'bigquery-previewer.startExtension';
+            statusBarItem.text = "$(debug-start) BigQuery Jinja2 Previewer";
+            statusBarItem.tooltip = "Click to activate BigQuery Jinja2 Previewer";
+            statusBarItem.command = 'bigquery-jinja2-previewer.startExtension';
         }
         
         statusBarItem.show();

@@ -1,0 +1,25 @@
+{
+    "method": "parallel_group",
+    "steps": [
+        {
+            "method": "orchestration",
+            "filename": "product_traffic.json",
+            "override": {
+                "table": "product_traffic_cz",
+                "params": {
+                    "country": "'CZ'"
+                }
+            }
+        },
+        {
+            "method": "orchestration",
+            "filename": "product_traffic.json",
+            "override": {
+                "table": "product_traffic_sk",
+                "params": {
+                    "country": "'SK'"
+                }
+            }
+        }
+    ]
+}

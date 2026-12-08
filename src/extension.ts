@@ -11,8 +11,11 @@ import {
     analyzeQueryHandler, 
     showOptionsHandler,
     getExtensionActiveState,
-    settingsHandler
+    settingsHandler,
+    selectTemplateContextHandler,
+    showCompiledSqlHandler
 } from './commands/commands';
+import { clearSelectedVariant } from './services/compileService';
 import { initializeStatusBar, disposeStatusBar } from './ui/statusBarManager';
 import { clearDocumentVersionCache } from './utils/documentUtils';
 
@@ -24,18 +27,20 @@ const waitTimeUntilNextRunForOnChange = 10000; // 10 seconds for onChange event
 
 // This method is called when your extension is activated
 export function activate(context: vscode.ExtensionContext) {
-    console.log('Congratulations, your extension "bigquery-previewer" is now active!');
+    console.log('Congratulations, your extension "bigquery-jinja2-previewer" is now active!');
 
     // Initialize services
     initializeStatusBar();
     updateTrackingSettings();
 
     // Register commands with their handlers
-    const startExtensionCommand = vscode.commands.registerCommand('bigquery-previewer.startExtension', startExtensionHandler);
-    const pauseExtensionCommand = vscode.commands.registerCommand('bigquery-previewer.pauseExtension', pauseExtensionHandler);
-    const showOptionsCommand = vscode.commands.registerCommand('bigquery-previewer.showOptions', showOptionsHandler);
-    const analyzeQueryCommand = vscode.commands.registerCommand('bigquery-previewer.analyzeQuery', analyzeQueryHandler);
-    const settingsCommand = vscode.commands.registerCommand('bigquery-previewer.settings', settingsHandler);
+    const startExtensionCommand = vscode.commands.registerCommand('bigquery-jinja2-previewer.startExtension', startExtensionHandler);
+    const pauseExtensionCommand = vscode.commands.registerCommand('bigquery-jinja2-previewer.pauseExtension', pauseExtensionHandler);
+    const showOptionsCommand = vscode.commands.registerCommand('bigquery-jinja2-previewer.showOptions', showOptionsHandler);
+    const analyzeQueryCommand = vscode.commands.registerCommand('bigquery-jinja2-previewer.analyzeQuery', analyzeQueryHandler);
+    const settingsCommand = vscode.commands.registerCommand('bigquery-jinja2-previewer.settings', settingsHandler);
+    const selectTemplateContextCommand = vscode.commands.registerCommand('bigquery-jinja2-previewer.selectTemplateContext', selectTemplateContextHandler);
+    const showCompiledSqlCommand = vscode.commands.registerCommand('bigquery-jinja2-previewer.showCompiledSql', showCompiledSqlHandler);
 
     // Register commands with context subscriptions for proper disposal
     context.subscriptions.push(
@@ -43,7 +48,9 @@ export function activate(context: vscode.ExtensionContext) {
         pauseExtensionCommand,
         showOptionsCommand,
         analyzeQueryCommand,
-        settingsCommand
+        settingsCommand,
+        selectTemplateContextCommand,
+        showCompiledSqlCommand
     );
 
     // Add selection change event listener
@@ -82,6 +89,7 @@ export function activate(context: vscode.ExtensionContext) {
         
         // Clean up document from cache to prevent memory leaks
         removeDocumentFromCache(uri);
+        clearSelectedVariant(uri);
         
         // If this document was recently saved, it's likely a save-on-close operation
         if (savingDocuments.has(uri)) {
@@ -189,5 +197,5 @@ export function deactivate() {
     closingDocuments.clear();
     savingDocuments.clear();
     
-    console.log('BigQuery Previewer extension deactivated, all resources cleared.');
+    console.log('BigQuery Jinja2 Previewer extension deactivated, all resources cleared.');
 }

@@ -4,6 +4,8 @@ import { getDryRunStats } from '../services/bigQueryService';
 import { getConfiguration } from '../services/configurationService';
 import { isEligibleForAnalysis } from '../utils/documentUtils';
 import { hideResultStatusBar, isResultVisible, getResultTooltip, updateControlStatusBar } from '../ui/statusBarManager';
+import { compileQuery, describeCompilation, getTemplateContexts, pickVariant, setSelectedVariant } from '../services/compileService';
+import { hasJinjaPlaceholders } from '../services/templateService';
 
 let isExtensionActive = false;
 
@@ -36,7 +38,7 @@ export async function startExtensionHandler(): Promise<void> {
     await vscode.window.withProgress(
         {
             location: vscode.ProgressLocation.Notification,
-            title: 'BigQuery Previewer is now active. SQL files will be automatically analyzed.',
+            title: 'BigQuery Jinja2 Previewer is now active. SQL files will be automatically analyzed.',
             cancellable: false
         },
         async (progress) => {
@@ -65,7 +67,7 @@ export async function pauseExtensionHandler(): Promise<void> {
     await vscode.window.withProgress(
         {
             location: vscode.ProgressLocation.Notification,
-            title: 'BigQuery Previewer is now paused. No automatic analysis will occur.',
+            title: 'BigQuery Jinja2 Previewer is now paused. No automatic analysis will occur.',
             cancellable: false
         },
         async (progress) => {
@@ -80,8 +82,8 @@ export async function pauseExtensionHandler(): Promise<void> {
  * Command handler for settings command
  */
 export async function settingsHandler(): Promise<void> {
-    // Open VS Code settings page filtered to show only BigQuery Previewer settings
-    await vscode.commands.executeCommand('workbench.action.openSettings', 'bigqueryPreviewer');
+    // Open VS Code settings page filtered to show only BigQuery Jinja2 Previewer settings
+    await vscode.commands.executeCommand('workbench.action.openSettings', 'bigqueryJinja2Previewer');
 }
 
 /**
@@ -91,7 +93,7 @@ export async function analyzeQueryHandler(): Promise<void> {
     // If extension is paused, prompt to activate it
     if (!isExtensionActive) {
         const action = await vscode.window.showInformationMessage(
-            'BigQuery Previewer is paused. Do you want to activate it and analyze the current query?',
+            'BigQuery Jinja2 Previewer is paused. Do you want to activate it and analyze the current query?',
             'Activate', 'Cancel'
         );
         
@@ -113,6 +115,86 @@ export async function analyzeQueryHandler(): Promise<void> {
 }
 
 /**
+ * Gets the active SQL editor or shows an error
+ */
+function getActiveSqlEditor(): vscode.TextEditor | undefined {
+    const editor = vscode.window.activeTextEditor;
+    if (!editor || !isEligibleForAnalysis(editor.document)) {
+        vscode.window.showErrorMessage('No active SQL editor found. Please open a .sql file.');
+        return undefined;
+    }
+    return editor;
+}
+
+/**
+ * Command handler for choosing which orchestration step's params are used to compile the template
+ */
+export async function selectTemplateContextHandler(): Promise<void> {
+    const editor = getActiveSqlEditor();
+    if (!editor) {
+        return;
+    }
+
+    const { variants, warnings } = await getTemplateContexts(editor.document);
+    if (variants.length === 0) {
+        const details = warnings.length > 0 ? ` (${warnings.join('; ')})` : '';
+        vscode.window.showInformationMessage(`No orchestration file in this folder refers to this SQL file. Default variables will be used.${details}`);
+        return;
+    }
+
+    const current = pickVariant(editor.document, variants);
+    const selected = await vscode.window.showQuickPick(
+        variants.map(v => ({
+            label: `${v.id === current?.id ? '$(check) ' : ''}${v.label}`,
+            description: v.source,
+            detail: Object.entries(v.params)
+                .map(([k, val]) => `${k} = ${typeof val === 'string' ? val : JSON.stringify(val)}`)
+                .join(', ') || '(no params)',
+            id: v.id
+        })),
+        { placeHolder: 'Select the orchestration step whose params are used to compile the Jinja2 template', matchOnDescription: true, matchOnDetail: true }
+    );
+    if (!selected) {
+        return;
+    }
+
+    setSelectedVariant(editor.document, selected.id);
+    if (isExtensionActive) {
+        await analyzeQuery(editor.document, editor, undefined, true);
+    }
+}
+
+/**
+ * Command handler for opening the compiled SQL of the active template in a new editor
+ */
+export async function showCompiledSqlHandler(): Promise<void> {
+    const editor = getActiveSqlEditor();
+    if (!editor) {
+        return;
+    }
+
+    const document = editor.document;
+    const text = !editor.selection.isEmpty && document.getText(editor.selection).trim().length > 0
+        ? document.getText(editor.selection)
+        : document.getText();
+
+    if (!hasJinjaPlaceholders(text)) {
+        vscode.window.showInformationMessage('This SQL has no Jinja2 placeholders; nothing to compile.');
+        return;
+    }
+
+    const compiled = await compileQuery(document, text, true);
+    if (compiled.error) {
+        vscode.window.showErrorMessage(`Jinja2 template error: ${compiled.error}`);
+        return;
+    }
+
+    const header = describeCompilation(compiled).split('\n').map(line => `-- ${line}`).join('\n');
+    const compiledDocument = await vscode.workspace.openTextDocument({ language: 'sql', content: `${header}\n\n${compiled.sql}` });
+    await vscode.window.showTextDocument(compiledDocument, { viewColumn: vscode.ViewColumn.Beside, preview: true });
+}
+
+/**
  * Command handler for showing result options
  */
 export async function showOptionsHandler(): Promise<void> {
@@ -121,9 +203,9 @@ export async function showOptionsHandler(): Promise<void> {
     
     // Add the appropriate toggle option based on extension state
     if (isExtensionActive) {
-        options.push({ label: '$(debug-pause) Pause', description: 'Pause BigQuery Previewer' });
+        options.push({ label: '$(debug-pause) Pause', description: 'Pause BigQuery Jinja2 Previewer' });
     } else {
-        options.push({ label: '$(debug-start) Start', description: 'Start BigQuery Previewer' });
+        options.push({ label: '$(debug-start) Start', description: 'Start BigQuery Jinja2 Previewer' });
     }
     
     // Only add hide option if the result bar is visible
@@ -133,6 +215,10 @@ export async function showOptionsHandler(): Promise<void> {
 
     // Add option to analyze the current query
     options.push({ label: '$(search) Analyze Current Query', description: 'Analyze the current SQL query' });
+
+    // Jinja2 template options
+    options.push({ label: '$(symbol-variable) Select Template Context', description: 'Choose which orchestration params compile the template' });
+    options.push({ label: '$(file-code) Show Compiled SQL', description: 'Open the compiled Jinja2 template' });
 
     // Add option to view full error message if available
     const lastFullErrorMessage = getLastErrorMessage();
@@ -147,22 +233,26 @@ export async function showOptionsHandler(): Promise<void> {
     }
     
     // Add option to open extension settings
-    options.push({ label: '$(gear) Settings', description: 'Open BigQuery Previewer settings' });
+    options.push({ label: '$(gear) Settings', description: 'Open BigQuery Jinja2 Previewer settings' });
     
     // Show the quick pick with available options
     const selected = await vscode.window.showQuickPick(options, {
-        placeHolder: 'Select an action for BigQuery Previewer'
+        placeHolder: 'Select an action for BigQuery Jinja2 Previewer'
     });
     
     if (selected) {
         if (selected.label.includes('Pause')) {
-            vscode.commands.executeCommand('bigquery-previewer.pauseExtension');
+            vscode.commands.executeCommand('bigquery-jinja2-previewer.pauseExtension');
         } else if (selected.label.includes('Start')) {
-            vscode.commands.executeCommand('bigquery-previewer.startExtension');
+            vscode.commands.executeCommand('bigquery-jinja2-previewer.startExtension');
         } else if (selected.label.includes('Hide')) {
             hideResultStatusBar();
+        } else if (selected.label.includes('Select Template Context')) {
+            vscode.commands.executeCommand('bigquery-jinja2-previewer.selectTemplateContext');
+        } else if (selected.label.includes('Show Compiled SQL')) {
+            vscode.commands.executeCommand('bigquery-jinja2-previewer.showCompiledSql');
         } else if (selected.label.includes('Analyze Current Query')) {
-            vscode.commands.executeCommand('bigquery-previewer.analyzeQuery');
+            vscode.commands.executeCommand('bigquery-jinja2-previewer.analyzeQuery');
         } else if (selected.label.includes('View Full Error')) {
             vscode.window.showErrorMessage(lastFullErrorMessage || 'No error message available.');
         } else if (selected.label.includes('Dry Run Stats')) {
@@ -181,7 +271,7 @@ export async function showOptionsHandler(): Promise<void> {
 
             vscode.window.showInformationMessage(message, { modal: true });
         } else if (selected.label.includes('Settings')) {
-            vscode.commands.executeCommand('bigquery-previewer.settings');
+            vscode.commands.executeCommand('bigquery-jinja2-previewer.settings');
         }
     }
 }

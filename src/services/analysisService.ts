@@ -4,6 +4,7 @@ import { getConfiguration } from './configurationService';
 import { updateStatusBar } from '../ui/statusBarManager';
 import { isEligibleForAnalysis, hasDocumentChanged } from '../utils/documentUtils';
 import { formatDataSize } from '../utils/formatters';
+import { compileQuery, describeCompilation } from './compileService';
 
 // Analysis state tracking
 let isRunning = false;
@@ -19,11 +20,13 @@ const waitTimeUntilNextRunForOnChange: number = 10000; // 10 seconds for onChang
  * @param document The document containing the query to analyze
  * @param editor Optional editor to analyze selection within document
  * @param waitTimeUntilNextRun Optional override for the minimum time between analyses
+ * @param force Analyze even if the document has not changed (e.g. after switching the template context)
  */
 export async function analyzeQuery(
     document: vscode.TextDocument, 
     editor?: vscode.TextEditor, 
-    waitTimeUntilNextRun?: number
+    waitTimeUntilNextRun?: number,
+    force = false
 ): Promise<void> {
     // Guard clause to check if the document is available
     if (!document) {
@@ -43,7 +46,7 @@ export async function analyzeQuery(
     const waitTimeElapsed = lastRunTime && (currentTime - lastRunTime > waitTimeToUse);
     const isDocumentChanged = hasDocumentChanged(document);
 
-    if (!waitTimeElapsed && !isDocumentChanged) {
+    if (!force && !waitTimeElapsed && !isDocumentChanged) {
         console.log('Skipping analysis as wait time has not elapsed and document has not changed.');
         return;
     }
@@ -85,24 +88,38 @@ export async function analyzeQuery(
                 return;
             }
 
-            const { scannedBytes, errors } = await performDryRun(query);
+            // Compile Jinja2 templates using params from the orchestration files next to the SQL file
+            const compiled = await compileQuery(document, query);
+            const compilationInfo = describeCompilation(compiled);
+            const templatePrefix = compiled.isTemplate ? '$(symbol-variable) ' : '';
+            const withInfo = (message: string) => compilationInfo ? `${message}\n\n${compilationInfo}` : message;
+
+            if (compiled.error) {
+                lastFullErrorMessage = `Jinja2 template error: ${compiled.error}`;
+                showError(config.enableStatusBar, `${templatePrefix}Template error: ${truncate(compiled.error)}`, withInfo(lastFullErrorMessage));
+                lastRunTime = Date.now();
+                return;
+            }
+
+            if (compiled.sql.trim().length === 0) {
+                console.log('Compiled query is empty. Skipping analysis.');
+                if (config.enableStatusBar) {
+                    updateStatusBar(`${templatePrefix}Compiled query is empty`,
+                        new vscode.ThemeColor('statusBarItem.warningForeground'),
+                        new vscode.ThemeColor('statusBarItem.warningBackground'),
+                        withInfo('The template compiled to an empty query.'));
+                }
+                return;
+            }
+
+            const { scannedBytes, errors } = await performDryRun(compiled.sql);
 
             if (errors.length > 0) {
                 lastFullErrorMessage = errors.join('; ');
-                const maxErrorLength = 50;
-                const truncatedError = lastFullErrorMessage.length > maxErrorLength ? 
-                    lastFullErrorMessage.substring(0, maxErrorLength) + '...' : 
-                    lastFullErrorMessage;
-
-                if (config.enableStatusBar) {
-                    updateStatusBar(`Error: ${truncatedError}`, 
-                        new vscode.ThemeColor('statusBarItem.errorForeground'),
-                        new vscode.ThemeColor('statusBarItem.errorBackground'),
-                        lastFullErrorMessage // Pass full message as tooltip
-                    );
-                } else {
-                    vscode.window.showErrorMessage(`Query analysis failed: ${lastFullErrorMessage}`);
+                if (compiled.isTemplate) {
+                    lastFullErrorMessage += ' (line numbers refer to the compiled SQL)';
                 }
+                showError(config.enableStatusBar, `${templatePrefix}Error: ${truncate(lastFullErrorMessage)}`, withInfo(lastFullErrorMessage));
             } else {
                 // No errors, proceed with success or warning message
                 lastFullErrorMessage = null;
@@ -112,35 +129,35 @@ export async function analyzeQuery(
                 // Use MB for threshold comparison but display in appropriate unit
                 const mbThresholdInBytes = config.scanWarningThresholdMB * 1024 * 1024;
 
-                const selectionMsg = isSelectionAnalysis ? 'Selected text analysis' : 'Query analysis';
                 const selectionPrefix = isSelectionAnalysis ? '$(selection) Selection: ' : '';
+                const variantSuffix = compiled.variant && compiled.variantCount > 1 ? ` [${compiled.variant.label}]` : '';
                 
                 if (config.showScanWarnings && scannedBytes > mbThresholdInBytes) {
                     const fullWarningMessage = `Estimated scan size: ${formattedScanSize} exceeds the threshold of ${formatDataSize(mbThresholdInBytes)}.`;
                     // Make status bar more informative by including threshold information
-                    const shortWarningMessage = `${selectionPrefix}$(warning) Scan: ${formattedScanSize} (> ${formatDataSize(mbThresholdInBytes)})`;
+                    const shortWarningMessage = `${selectionPrefix}${templatePrefix}$(warning) Scan: ${formattedScanSize} (> ${formatDataSize(mbThresholdInBytes)})${variantSuffix}`;
                     
                     if (config.enableStatusBar) {
                         updateStatusBar(
                             shortWarningMessage, 
                             new vscode.ThemeColor('statusBarItem.warningForeground'),
                             new vscode.ThemeColor('statusBarItem.warningBackground'),
-                            fullWarningMessage // Pass full message as tooltip
+                            withInfo(fullWarningMessage) // Pass full message as tooltip
                         );
                     } else {
                         vscode.window.showWarningMessage(fullWarningMessage);
                     }
                 } else {
                     const fullSuccessMessage = `Estimated scan size: ${formattedScanSize}.`;
-                    const shortSuccessMessage = `${selectionPrefix}$(pass-filled) Scan: ${formattedScanSize}`;
+                    const shortSuccessMessage = `${selectionPrefix}${templatePrefix}$(pass-filled) Scan: ${formattedScanSize}${variantSuffix}`;
                     
                     if (config.enableStatusBar) {
                         // Use consistent updateStatusBar function with green text
                         updateStatusBar(
                             shortSuccessMessage, 
-                            new vscode.ThemeColor('bigqueryPreviewer.successForeground'),
+                            new vscode.ThemeColor('bigqueryJinja2Previewer.successForeground'),
                             undefined, // No background color
-                            fullSuccessMessage // Pass full message as tooltip
+                            withInfo(fullSuccessMessage) // Pass full message as tooltip
                         );
                     } else {
                         vscode.window.showInformationMessage(fullSuccessMessage);
@@ -153,6 +170,28 @@ export async function analyzeQuery(
     } finally {
         // Always reset running state even if an error occurs
         isRunning = false;
+    }
+}
+
+/**
+ * Truncates a message for display in the status bar
+ */
+function truncate(message: string, maxLength = 50): string {
+    return message.length > maxLength ? message.substring(0, maxLength) + '...' : message;
+}
+
+/**
+ * Shows an error in the status bar or as a notification
+ */
+function showError(useStatusBar: boolean, shortMessage: string, fullMessage: string): void {
+    if (useStatusBar) {
+        updateStatusBar(shortMessage,
+            new vscode.ThemeColor('statusBarItem.errorForeground'),
+            new vscode.ThemeColor('statusBarItem.errorBackground'),
+            fullMessage // Pass full message as tooltip
+        );
+    } else {
+        vscode.window.showErrorMessage(`Query analysis failed: ${fullMessage}`);
     }
 }
 

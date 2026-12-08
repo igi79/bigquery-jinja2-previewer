@@ -17,7 +17,7 @@ suite('Extension Test Suite', () => {
     });
 });
 
-describe('BigQuery Previewer Tests', () => {
+describe('BigQuery Jinja2 Previewer Tests', () => {
     let bigQueryStub: sinon.SinonStub;
     let getConfigurationStub: sinon.SinonStub;
     let analyzeQuerySpy: sinon.SinonSpy;
@@ -233,7 +233,10 @@ describe('BigQuery Previewer Tests', () => {
             autoRunOnOpen: true,
             showScanWarnings: true,
             changeDebounceDelayMs: 1500,
-            trackDryRuns: false
+            trackDryRuns: false,
+            enableJinja: true,
+            templateDefaults: {},
+            templateParams: {}
         });
         
         const onDidChangeTextDocumentStub = sinon.stub(vscode.workspace, 'onDidChangeTextDocument');
@@ -298,7 +301,10 @@ describe('BigQuery Previewer Tests', () => {
             autoRunOnChange: true,
             showScanWarnings: true,
             changeDebounceDelayMs: 1500,
-            trackDryRuns: false
+            trackDryRuns: false,
+            enableJinja: true,
+            templateDefaults: {},
+            templateParams: {}
         });
 
         const onDidOpenTextDocumentStub = sinon.stub(vscode.workspace, 'onDidOpenTextDocument');

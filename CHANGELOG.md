@@ -1,9 +1,20 @@
 # Changelog
 
-All notable changes to the "BigQuery Previewer" extension will be documented in this file.
+All notable changes to the "BigQuery Jinja2 Previewer" extension will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [2.0.0]
+### Added
+- Jinja2 support: SQL files containing `{{ }}`, `{% %}` or `{# #}` are compiled before the dry run
+- Template params are taken from the orchestration JSON files in the same folder as the SQL file, including sub-orchestrations (`"method": "orchestration"`) with their `override` deep-merged
+- "Select Template Context" command to choose which orchestration step's params are used
+- "Show Compiled SQL" command to open the compiled template
+- Settings `enableJinja`, `templateDefaults` and `templateParams`
+
+### Changed
+- Renamed the extension to BigQuery Jinja2 Previewer: command IDs are now `bigquery-jinja2-previewer.*` and settings `bigqueryJinja2Previewer.*` (settings under `bigqueryPreviewer.*` need to be moved)
 
 ## [Unreleased]
 ### Added

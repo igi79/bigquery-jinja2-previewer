@@ -61,7 +61,7 @@ export async function performDryRun(query: string): Promise<DryRunResult> {
         
         const lastTimeString = lastDryRunTime ? new Date(lastDryRunTime).toLocaleTimeString() : 'N/A';
         
-        console.log(`[BigQuery Previewer] Dry Run #${dryRunCount} | Current: ${currentTimeString} | Last: ${lastTimeString} | Diff: ${timeDiff}`);
+        console.log(`[BigQuery Jinja2 Previewer] Dry Run #${dryRunCount} | Current: ${currentTimeString} | Last: ${lastTimeString} | Diff: ${timeDiff}`);
     }
     
     // Update last dry run time
